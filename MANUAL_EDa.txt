@@ -1,0 +1,83 @@
+EDa — 4 pestañas, 100% local. Abre con EDa.bat.
+Todo lo que entra sale del navegador: nada va a la red (salvo los botones de lookup, que los decides tú).
+
+═══════════════════════ GUIA RAPIDA ═══════════════════════
+1) 🔄 CODIFICAR/DECODIFICAR — pega texto → clic en chip de capa detectada. ⇄ invierte.
+2) 🔑 CIFRAR/DESCIFRAR — AES con contraseña: → cifra texto en blob, ← descifra blob.
+3) 🎫 JWT — pega token → header/payload/firma + vigencia.
+4) 🔓 SIN CONTRASEÑA — crackear hashes y blobs con wordlist.
+
+═══════════════════════ 1) CODIFICAR/DECODIFICAR ═══════════════════════
+• ENTRADA — lo que quieres interpretar. Puede ser cualquiera de las capas abajo.
+  Chips de ARRIBA = capas que detectó el texto tal cual (base64, hex, morse, gzip...).
+  Chips de ABAJO = encadenar: decodifica en serie la misma entrada (p.ej. base64 → gzip → utf8).
+• ⇄ — invierte la dirección (decodificar → codificar) para reconstruir.
+• SALIDA — resultado de la última capa aplicada.
+
+═══════════════════════ 2) CIFRAR/DESCIFRAR (AES) ═══════════════════════
+• TEXTO — lo que se cifra. Solo en dirección →.
+• CONTRASEÑA — la clave de derivación. La misma exacta para descifrar.
+• ITERACIONES — vueltas de PBKDF2 sobre la contraseña. ≥600k recomendado:
+  la hace lenta a quien la ataque sin conocerla. Más iters = más lento también para ti.
+• MODO — GCM recomendado: además de cifrar, firma. Si alguien toca el blob → "fallo de
+  autenticación". CBC/CTR cifran solo; sin firma anti-manipulación.
+• BLOB — el paquete cifrado (Base64 o Hex). Dirección ←: pégalo aquí y detecta el
+  formato de dentro (salt+nonce+datos, etc.). Si el salt/IV van aparte del blob,
+  hay que pegarlos en los campos SALT/IV en hex y elegir manual.
+• SALT / IV (solo si el pack es manual) — hex. Salt aleatorio anti-tablas precalculadas;
+  IV/nonce aleatorio anti-repetición. EDa los genera solos al cifrar; campos aparte solo
+  cuando recibiste los datos separados.
+
+═══════════════════════ 3) JWT ═══════════════════════
+• TOKEN — el JWT tal cual (eyJ...). No comprueba la clave secreta: decodifica
+  header/payload/firma, marca VÁLIDO/EXPIRADO según exp y señala el alg usado
+  (none/hs256/rs256...). Si pega con algoritmo none o alg débil, verás el badge.
+
+═══════════════════════ 4) SIN CONTRASEÑA — HASHES ═════════════════════
+• HASHES OBJETIVO (una por línea):
+    d20caec3b48a1eef80e8f902e4a9d0f8..   32 hex → MD5 o NTLM (prueba las dos)
+    5baa61e4c9b93f3f0682250b6cf8331b..   40 hex → SHA-1
+    8d969eef6ecad3c29a3a629280e686cf..   64 hex → SHA-256
+    usuario:d20caec...                   mismo, nombrado (el nombre es solo etiqueta)
+    usuario:salt:d20caec...              salt en TEXTO: hash = MD5/SHA(salt+clave) o (clave+salt)
+    $1$testsalt$y987TrgtxSula470KDCCr1   MD5-Crypt ($1$): salt y hash dentro del propio string
+    $NT$8846f7eaee8fb117ad06bdd830b7586c NTLM explícito
+    *8CB2F2F1E27E52F604F925F7F2B1AF2C4A499AF7  MySQL4 (SHA1(SHA1(pw)))
+  Con salt: el orden de concat (pre/post) se elige abajo.
+• SALT GLOBAL — si TODAS tus líneas comparten un salt y no lo escribiste dentro.
+  Modo texto lo usa como caracteres; modo hex lo usa como bytes crudos.
+  Posición: pre = hash(salt+contraseña) · post = hash(contraseña+salt).
+  Si no sabes el orden, deja pre y prueba post si no cae.
+• 🔍 ANALIZAR — identifica algoritmo de cada línea + botones de lookup
+  (gromweb/nitrxgen para 32 hex, HIBP para 40 hex). Si la clave es común, ahí sale gratis.
+• 📦 PRIMERA PASADA — corre las 1M contraseñas comunes ya embebidas (offline). Empieza por esto.
+• ⚡ ATAQUE WORDLIST — corre TU wordlist + el generador. Los que caen: ✅ con la clave.
+  Los que no: ✗ = no estaba en tu lista.
+• WORDLIST — una candidata por línea, o carga 📂 fichero .txt/.dic/.lst/.csv.
+• GENERADOR — sobre cada palabra de la lista: Capitalizar, MAYÚS, l33t
+  (a→4 e→3 i→1 o→0 s→5…), +00-99, +años 2000-2026. Multiplica candidatas: cuida el contador.
+
+═══════════════════════ 4) SIN CONTRASEÑA — BLOBS ═══════════════════════
+Para crackear la contraseña de un blob AES (como los que produce EDa).
+• ALGORITMO — AES-GCM/CBC/CTR, el que se usó al cifrar.
+• TAMAÑO CLAVE — 256/192/128 bits con que se cifró.
+• EMPAQUETADO — cómo van los bytes dentro del blob:
+    salt(16)+nonce(12)+datos → GCM normal de EDa
+    salt(16)+iv(16)+datos    → CBC/CTR normal de EDa
+    nonce(12)+datos          → sin salt dentro (salt va en el campo SALT)
+    iv(16)+datos             → ídem
+    manual                   → todo separado (SALT, IV y BLOB)
+• FORMATO ENTRADA — Base64 o Hex del blob.
+• ITERACIONES / HASH — PBKDF2: vueltas y SHA-256/384/512 usados al cifrar.
+• SALT / IV — en hex, solo para pack sin salt dentro o manual.
+• ENTRADA — el blob. ⚡ → si la contraseña está en la wordlist: ✅ contraseña + texto plano
+  + botón ⤴ para llevarlo a la pestaña 2.
+
+═══════════════════════ VELOCIDADES Y LÍMITES ═══════════════════════
+MD5/NTLM ~1M claves/s · SHA-2 cientos de k/s · $1$ ~1k/s (1000 MD5 por clave)
+PBKDF2 cientos de claves/s — exacto pero lento por diseño (igual de lento para quien ataque
+el blob a ciegas).
+NO hay fuerza bruta infinita: la clave debe estar en tu lista (o sus variantes del generador).
+Identifica pero NO crakea: bcrypt ($2y$), SHA-crypt ($5$), DES crypt.
+
+Lookup por hash = sale del PC a gromweb/nitrxgen/HIBP. Es un clic manual, tú decides.

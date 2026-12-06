@@ -1,0 +1,8 @@
+.claude/
+.playwright-mcp/
+.tmp_profile/
+_test_fetch.html
+_test_full.html
+_worker_snippet.txt
+__pycache__/
+*.pyc
